@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>冰球遊戲</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            font-family: 'Arial', sans-serif;
+            overflow: hidden;
+        }
+        h1 {
+            color: #fff;
+            margin-bottom: 20px;
+            text-shadow: 0 0 10px #00d4ff;
+            font-size: 2.5rem;
+        }
+        #gameContainer {
+            position: relative;
+        }
+        #gameCanvas {
+            border: 4px solid #00d4ff;
+            border-radius: 10px;
+            box-shadow: 0 0 30px rgba(0, 212, 255, 0.5);
+            cursor: none;
+        }
+        #scoreBoard {
+            display: flex;
+            justify-content: space-around;
+            width: 600px;
+            margin-bottom: 15px;
+            color: #fff;
+            font-size: 1.5rem;
+        }
+        .score {
+            padding: 10px 30px;
+            background: rgba(0, 212, 255, 0.2);
+            border-radius: 10px;
+            border: 2px solid #00d4ff;
+        }
+        #instructions {
+            color: #aaa;
+            margin-top: 15px;
+            font-size: 0.9rem;
+        }
+    </style>
+</head>
+<body>
+    <h1>🏒 冰球遊戲</h1>
+    <div id="scoreBoard">
+        <div class="score">玩家: <span id="playerScore">0</span></div>
+        <div class="score">電腦: <span id="computerScore">0</span></div>
+    </div>
+    <div id="gameContainer">
+        <canvas id="gameCanvas" width="600" height="400"></canvas>
+    </div>
+    <p id="instructions">滑鼠控制藍色球桿，擊打冰球進網得分！</p>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        const playerScoreEl = document.getElementById('playerScore');
+        const computerScoreEl = document.getElementById('computerScore');
+
+        const game = {
+            width: 600,
+            height: 400,
+            friction: 0.99,
+            puckMaxSpeed: 15
+        };
+
+        const paddle = {
+            x: 50,
+            y: 200,
+            radius: 25,
+            color: '#00d4ff',
+            speed: 0,
+            maxSpeed: 8
+        };
+
+        const computerPaddle = {
+            x: 550,
+            y: 200,
+            radius: 25,
+            color: '#ff4444',
+            speed: 0,
+            maxSpeed: 5
+        };
+
+        const puck = {
+            x: 300,
+            y: 200,
+            radius: 15,
+            vx: 0,
+            vy: 0,
+            color: '#ffffff'
+        };
+
+        let playerScore = 0;
+        let computerScore = 0;
+
+        function resetPuck(scorer) {
+            puck.x = game.width / 2;
+            puck.y = game.height / 2;
+            puck.vx = scorer === 'player' ? 5 : -5;
+            puck.vy = (Math.random() - 0.5) * 4;
+        }
+
+        function drawRink() {
+            ctx.fillStyle = '#1a3a5c';
+            ctx.fillRect(0, 0, game.width, game.height);
+            
+            ctx.strokeStyle = '#00d4ff';
+            ctx.lineWidth = 3;
+            ctx.strokeRect(10, 10, game.width - 20, game.height - 20);
+            
+            ctx.beginPath();
+            ctx.arc(game.width / 2, game.height / 2, 50, 0, Math.PI * 2);
+            ctx.stroke();
+            
+            ctx.beginPath();
+            ctx.moveTo(game.width / 2, 10);
+            ctx.lineTo(game.width / 2, game.height - 10);
+            ctx.setLineDash([10, 10]);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            
+            ctx.fillStyle = '#ff4444';
+            ctx.beginPath();
+            ctx.arc(20, game.height / 2, 40, -Math.PI / 2, Math.PI / 2);
+            ctx.closePath();
+            ctx.fill();
+            ctx.strokeStyle = '#ff0000';
+            ctx.lineWidth = 3;
+            ctx.stroke();
+            
+            ctx.fillStyle = '#00d4ff';
+            ctx.beginPath();
+            ctx.arc(game.width - 20, game.height / 2, 40, Math.PI / 2, -Math.PI / 2);
+            ctx.closePath();
+            ctx.fill();
+            ctx.strokeStyle = '#00d4ff';
+            ctx.stroke();
+        }
+
+        function drawCircle(x, y, radius, color, glow = false) {
+            ctx.beginPath();
+            ctx.arc(x, y, radius, 0, Math.PI * 2);
+            ctx.fillStyle = color;
+            ctx.fill();
+            if (glow) {
+                ctx.shadowColor = color;
+                ctx.shadowBlur = 15;
+                ctx.fill();
+                ctx.shadowBlur = 0;
+            }
+            ctx.strokeStyle = '#fff';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+        }
+
+        function updatePaddle() {
+            const rect = canvas.getBoundingClientRect();
+            const mouseX = (rect.left + rect.width / 2);
+            const mouseY = (rect.top + rect.height / 2);
+            
+            document.addEventListener('mousemove', (e) => {
+                const rect = canvas.getBoundingClientRect();
+                let targetX = e.clientX - rect.left;
+                let targetY = e.clientY - rect.top;
+                
+                targetX = Math.max(paddle.radius, Math.min(game.width - paddle.radius, targetX));
+                targetY = Math.max(paddle.radius, Math.min(game.height - paddle.radius, targetY));
+                
+                if (targetX > game.width / 2 - paddle.radius) {
+                    targetX = game.width / 2 - paddle.radius;
+                }
+                
+                paddle.x = targetX;
+                paddle.y = targetY;
+            });
+        }
+
+        function updateComputer() {
+            const targetY = puck.y;
+            const diff = targetY - computerPaddle.y;
+            
+            if (Math.abs(diff) > 10) {
+                computerPaddle.y += Math.sign(diff) * computerPaddle.maxSpeed;
+            }
+            
+            computerPaddle.y = Math.max(computerPaddle.radius, Math.min(game.height - computerPaddle.radius, computerPaddle.y));
+            
+            const targetX = game.width - 100;
+            if (puck.x > game.width / 2) {
+                computerPaddle.x = targetX + Math.sin(Date.now() / 500) * 30;
+            } else {
+                computerPaddle.x = game.width - computerPaddle.radius;
+            }
+        }
+
+        function checkPaddleCollision(paddle) {
+            const dx = puck.x - paddle.x;
+            const dy = puck.y - paddle.y;
+            const distance = Math.sqrt(dx * dx + dy * dy);
+            const minDist = puck.radius + paddle.radius;
+            
+            if (distance < minDist) {
+                const angle = Math.atan2(dy, dx);
+                const speed = Math.sqrt(puck.vx * puck.vx + puck.vy * puck.vy);
+                const hitForce = 10;
+                
+                puck.vx = Math.cos(angle) * (speed + hitForce);
+                puck.vy = Math.sin(angle) * (speed + hitForce);
+                
+                const overlap = minDist - distance;
+                puck.x += Math.cos(angle) * overlap;
+                puck.y += Math.sin(angle) * overlap;
+                
+                if (puck.vx > game.puckMaxSpeed) puck.vx = game.puckMaxSpeed;
+                if (puck.vy > game.puckMaxSpeed) puck.vy = game.puckMaxSpeed;
+            }
+        }
+
+        function updatePuck() {
+            puck.x += puck.vx;
+            puck.y += puck.vy;
+            
+            puck.vx *= game.friction;
+            puck.vy *= game.friction;
+            
+            if (puck.y - puck.radius < 0) {
+                puck.y = puck.radius;
+                puck.vy = -puck.vy;
+            }
+            if (puck.y + puck.radius > game.height) {
+                puck.y = game.height - puck.radius;
+                puck.vy = -puck.vy;
+            }
+            
+            if (puck.x - puck.radius < 0) {
+                if (Math.abs(puck.y - game.height / 2) < 40) {
+                    computerScore++;
+                    computerScoreEl.textContent = computerScore;
+                    resetPuck('computer');
+                } else {
+                    puck.x = puck.radius;
+                    puck.vx = -puck.vx;
+                }
+            }
+            
+            if (puck.x + puck.radius > game.width) {
+                if (Math.abs(puck.y - game.height / 2) < 40) {
+                    playerScore++;
+                    playerScoreEl.textContent = playerScore;
+                    resetPuck('player');
+                } else {
+                    puck.x = game.width - puck.radius;
+                    puck.vx = -puck.vx;
+                }
+            }
+            
+            checkPaddleCollision(paddle);
+            checkPaddleCollision(computerPaddle);
+        }
+
+        function draw() {
+            drawRink();
+            drawCircle(paddle.x, paddle.y, paddle.radius, paddle.color, true);
+            drawCircle(computerPaddle.x, computerPaddle.y, computerPaddle.radius, computerPaddle.color, true);
+            drawCircle(puck.x, puck.y, puck.radius, puck.color, true);
+        }
+
+        function gameLoop() {
+            updateComputer();
+            updatePuck();
+            draw();
+            requestAnimationFrame(gameLoop);
+        }
+
+        canvas.addEventListener('click', () => {
+            if (puck.vx === 0 && puck.vy === 0) {
+                puck.vx = 5;
+                puck.vy = (Math.random() - 0.5) * 4;
+            }
+        });
+
+        updatePaddle();
+        gameLoop();
+    </script>
+</body>
+</html>
